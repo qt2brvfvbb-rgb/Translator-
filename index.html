@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Live Translator</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Unbounded:wght@700;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
+  :root {
+    --bg: #060608; --card: #0e0e14; --border: #1a1a28;
+    --blue: #3d7eff; --yellow: #ffd84d; --green: #3dff8f;
+    --red: #ff4d4d; --text: #e0e0f0; --muted: #44445a;
+    --en-bg: #0d1120; --uk-bg: #100d1a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden;
+  }
+  body::before {
+    content: ''; position: fixed; inset: 0;
+    background-image: linear-gradient(rgba(61,126,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(61,126,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px; pointer-events: none; z-index: 0;
+  }
+  .app { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100dvh; padding: 16px; gap: 12px; max-width: 600px; margin: 0 auto; width: 100%; }
+  .header { display: flex; align-items: center; justify-content: space-between; padding: 10px 0 4px; }
+  .logo { font-family: 'Unbounded', sans-serif; font-size: 13px; font-weight: 900; color: var(--blue); letter-spacing: -0.5px; }
+  .logo span { color: var(--yellow); }
+  .lang-badges { display: flex; align-items: center; gap: 6px; font-size: 10px; }
+  .badge { padding: 3px 8px; border-radius: 20px; font-weight: 600; }
+  .badge-en { background: rgba(61,126,255,0.15); color: var(--blue); border: 1px solid rgba(61,126,255,0.3); }
+  .badge-uk { background: rgba(255,216,77,0.12); color: var(--yellow); border: 1px solid rgba(255,216,77,0.3); }
+  .badge-arrow { color: var(--muted); font-size: 12px; }
+  .mic-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 8px 0; }
+  .mic-btn { width: 80px; height: 80px; border-radius: 50%; border: 2px solid var(--border); background: var(--card); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); position: relative; user-select: none; }
+  .mic-btn::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid transparent; transition: all 0.3s; }
+  .mic-btn.listening { border-color: var(--red); background: rgba(255,77,77,0.08); transform: scale(1.05); }
+  .mic-btn.listening::after { border-color: rgba(255,77,77,0.3); animation: ring 1.5s ease-in-out infinite; }
+  @keyframes ring { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } }
+  .mic-emoji { font-size: 30px; line-height: 1; }
+  .mic-label { font-size: 8px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); font-weight: 600; }
+  .mic-btn.listening .mic-label { color: var(--red); }
+  .status { font-size: 10px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .status.active .status-dot { background: var(--red); animation: blink 1s ease-in-out infinite; }
+  .status.active { color: var(--red); }
+  .status.translating .status-dot { background: var(--yellow); }
+  .status.translating { color: var(--yellow); }
+  .status.done .status-dot { background: var(--green); }
+  .status.done { color: var(--green); }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .panels { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+  .panel { border-radius: 14px; border: 1px solid var(--border); overflow: hidden; flex: 1; display: flex; flex-direction: column; min-height: 140px; }
+  .panel-en { background: var(--en-bg); border-color: rgba(61,126,255,0.2); }
+  .panel-uk { background: var(--uk-bg); border-color: rgba(255,216,77,0.2); }
+  .panel-head { padding: 8px 14px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+  .panel-en .panel-head { border-color: rgba(61,126,255,0.15); }
+  .panel-uk .panel-head { border-color: rgba(255,216,77,0.15); }
+  .panel-title { font-size: 9px; text-transform: uppercase; letter-spacing: 2px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+  .panel-en .panel-title { color: var(--blue); }
+  .panel-uk .panel-title { color: var(--yellow); }
+  .clear-btn { background: none; border: none; color: var(--muted); font-size: 10px; cursor: pointer; font-family: inherit; letter-spacing: 1px; padding: 2px 6px; border-radius: 4px; transition: color 0.2s; }
+  .clear-btn:hover { color: var(--text); }
+  .panel-body { flex: 1; padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .transcript-block { animation: fadeUp 0.3s ease-out; }
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .transcript-text { font-size: 15px; line-height: 1.6; color: var(--text); font-weight: 500; }
+  .transcript-text.interim { color: var(--muted); font-style: italic; }
+  .panel-uk .transcript-text { font-size: 16px; color: #f0f0ff; }
+  .empty-state { color: var(--muted); font-size: 11px; letter-spacing: 1px; text-align: center; margin: auto; padding: 20px; line-height: 1.8; }
+  .translating-indicator { display: flex; align-items: center; gap: 6px; color: var(--yellow); font-size: 10px; letter-spacing: 1px; animation: fadeUp 0.2s ease-out; }
+  .dots span { display: inline-block; animation: dotBounce 1.2s ease-in-out infinite; }
+  .dots span:nth-child(2) { animation-delay: 0.2s; }
+  .dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes dotBounce { 0%, 100% { opacity: 0.3; transform: translateY(0); } 50% { opacity: 1; transform: translateY(-3px); } }
+  .note { font-size: 9px; color: var(--muted); text-align: center; letter-spacing: 1px; padding-bottom: 8px; line-height: 1.8; }
+  .panel-body::-webkit-scrollbar { width: 3px; }
+  .panel-body::-webkit-scrollbar-track { background: transparent; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  .no-support { background: rgba(255,77,77,0.1); border: 1px solid rgba(255,77,77,0.3); border-radius: 10px; padding: 12px 16px; font-size: 11px; color: var(--red); line-height: 1.8; text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="header">
+    <div class="logo">LIVE<span>TRANSLATE</span></div>
+    <div class="lang-badges">
+      <span class="badge badge-en">EN</span>
+      <span class="badge-arrow">→</span>
+      <span class="badge badge-uk">УКР</span>
+    </div>
+  </div>
+  <div id="noSupportMsg" style="display:none" class="no-support">
+    ⚠️ Використайте <strong>Google Chrome</strong>
+  </div>
+  <div class="mic-wrap">
+    <button class="mic-btn" id="micBtn" onclick="toggleListening()">
+      <span class="mic-emoji">🎙️</span>
+      <span class="mic-label" id="micLabel">Старт</span>
+    </button>
+    <div class="status" id="statusBar">
+      <div class="status-dot"></div>
+      <span id="statusText">Натисніть щоб почати</span>
+    </div>
+  </div>
+  <div class="panels">
+    <div class="panel panel-en">
+      <div class="panel-head">
+        <div class="panel-title"><span>🇺🇸</span> English</div>
+        <button class="clear-btn" onclick="clearAll()">очистити</button>
+      </div>
+      <div class="panel-body" id="enPanel">
+        <div class="empty-state" id="enEmpty">Тут з'явиться англійський текст</div>
+      </div>
+    </div>
+    <div class="panel panel-uk">
+      <div class="panel-head">
+        <div class="panel-title"><span>🇺🇦</span> Переклад</div>
+      </div>
+      <div class="panel-body" id="ukPanel">
+        <div class="empty-state" id="ukEmpty">Тут з'явиться переклад українською</div>
+      </div>
+    </div>
+  </div>
+  <div class="note">🔊 Дзвінок на гучномовці — тримайте додаток відкритим</div>
+</div>
+<script>
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    document.getElementById('noSupportMsg').style.display = 'block';
+    document.getElementById('micBtn').disabled = true;
+    document.getElementById('statusText').textContent = 'Не підтримується';
+  }
+  let recognition = null, isListening = false, interimBlock = null, pendingToken = null;
+  function setStatus(text, type = '') {
+    document.getElementById('statusBar').className = 'status ' + type;
+    document.getElementById('statusText').textContent = text;
+  }
+  function toggleListening() { isListening ? stopListening() : startListening(); }
+  function startListening() {
+    if (!SR) return;
+    recognition = new SR();
+    recognition.lang = 'en-US';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onstart = () => {
+      isListening = true;
+      document.getElementById('micBtn').classList.add('listening');
+      document.getElementById('micLabel').textContent = 'Стоп';
+      setStatus('Слухаю...', 'active');
+    };
+    recognition.onresult = (e) => {
+      let interim = '', final = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        e.results[i].isFinal ? (final += t) : (interim += t);
+      }
+      if (final) {
+        addText('en', final, false);
+        if (interimBlock) { interimBlock.remove(); interimBlock = null; }
+        translateText(final);
+      } else if (interim) { showInterim(interim); }
+    };
+    recognition.onerror = (e) => { if (e.error !== 'no-speech') setStatus('Помилка: ' + e.error); };
+    recognition.onend = () => { if (isListening) try { recognition.start(); } catch(e) {} };
+    try { recognition.start(); } catch(e) { setStatus('Немає доступу до мікрофону'); }
+  }
+  function stopListening() {
+    isListening = false;
+    if (recognition) { recognition.stop(); recognition = null; }
+    document.getElementById('micBtn').classList.remove('listening');
+    document.getElementById('micLabel').textContent = 'Старт';
+    setStatus('Зупинено');
+  }
+  function showInterim(text) {
+    hideEmpty('en');
+    if (!interimBlock) {
+      interimBlock = document.createElement('div');
+      interimBlock.className = 'transcript-block';
+      interimBlock.innerHTML = '<div class="transcript-text interim"></div>';
+      document.getElementById('enPanel').appendChild(interimBlock);
+    }
+    interimBlock.querySelector('.transcript-text').textContent = text + '...';
+    scrollBottom('enPanel');
+  }
+  function addText(lang, text, isInterim) {
+    hideEmpty(lang);
+    const block = document.createElement('div');
+    block.className = 'transcript-block';
+    block.innerHTML = `<div class="transcript-text${isInterim?' interim':''}">${esc(text)}</div>`;
+    document.getElementById(lang + 'Panel').appendChild(block);
+    scrollBottom(lang + 'Panel');
+    return block;
+  }
+  function hideEmpty(lang) {
+    const el = document.getElementById(lang + 'Empty');
+    if (el) el.style.display = 'none';
+  }
+  async function translateText(text) {
+    if (pendingToken) pendingToken.cancelled = true;
+    const token = { cancelled: false };
+    pendingToken = token;
+    hideEmpty('uk');
+    const ind = document.createElement('div');
+    ind.className = 'translating-indicator';
+    ind.id = 'transInd';
+    ind.innerHTML = 'Перекладаю <span class="dots"><span>.</span><span>.</span><span>.</span></span>';
+    document.getElementById('ukPanel').appendChild(ind);
+    scrollBottom('ukPanel');
+    setStatus('Перекладаю...', 'translating');
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          system: "Translate English to Ukrainian. Reply ONLY with the translation, no extra text.",
+          messages: [{ role: "user", content: text }]
+        })
+      });
+      if (token.cancelled) return;
+      const data = await res.json();
+      const translated = data.content?.[0]?.text || '';
+      document.getElementById('transInd')?.remove();
+      if (token.cancelled) return;
+      if (translated) {
+        addText('uk', translated, false);
+        setStatus('Готово ✓', 'done');
+        setTimeout(() => { if (isListening) setStatus('Слухаю...', 'active'); }, 2000);
+      }
+    } catch(err) {
+      document.getElementById('transInd')?.remove();
+      if (!token.cancelled) setStatus('Помилка перекладу', '');
+    }
+  }
+  function clearAll() {
+    document.getElementById('enPanel').innerHTML = '<div class="empty-state" id="enEmpty">Тут з\'явиться англійський текст</div>';
+    document.getElementById('ukPanel').innerHTML = '<div class="empty-state" id="ukEmpty">Тут з\'явиться переклад українською</div>';
+    interimBlock = null;
+    if (isListening) setStatus('Слухаю...', 'active');
+  }
+  function scrollBottom(id) { const el = document.getElementById(id); el.scrollTop = el.scrollHeight; }
+  function esc(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+</script>
+</body>
+</html>
